@@ -1,0 +1,244 @@
+<!DOCTYPE html><html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Planetlər — Hərəkətli</title>
+  <style>
+    :root{
+      --bg1:#071021;
+      --bg2:#0f2740;
+      --glass: rgba(255,255,255,0.06);
+      --accent: #ffd166;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-family:Inter, system-ui, Arial, sans-serif;
+      background: radial-gradient(ellipse at 10% 10%, #0b1b2b 0%, var(--bg1) 30%, var(--bg2) 100%);
+      color:#eaf2ff;
+      padding:24px;
+    }.scene{
+  width:100%;
+  max-width:1100px;
+  aspect-ratio:16/9;
+  background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+  border-radius:20px;
+  padding:28px;
+  box-shadow: 0 10px 30px rgba(2,6,23,0.6);
+  position:relative;
+  overflow:hidden;
+}
+
+.center{
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+}
+
+/* Orbits */
+.orbit{
+  position:absolute;
+  border-radius:50%;
+  border:1px dashed rgba(255,255,255,0.06);
+  transform-origin:center;
+  animation: rotateSlow linear infinite;
+  pointer-events:none; /* let planets receive hover */
+}
+
+@keyframes rotateSlow{ from{ transform: rotate(0deg) } to{ transform: rotate(360deg) } }
+
+/* Planet base style */
+.planet{
+  position:absolute;
+  width:64px;
+  height:64px;
+  border-radius:50%;
+  box-shadow: 0 6px 18px rgba(2,6,23,0.6), inset 0 -6px 12px rgba(0,0,0,0.25);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-weight:600;
+  cursor:pointer;
+  transition: transform 250ms ease, box-shadow 250ms ease; 
+}
+.planet:active{ transform: scale(0.95) }
+.planet:hover{ transform: scale(1.08) }
+
+/* Different planet looks */
+.p-sun{ width:120px; height:120px; background: radial-gradient(circle at 30% 30%, #fff9d6, #ffd166 40%, #ffa500 70%); box-shadow: 0 10px 40px rgba(255,160,20,0.25); z-index:6 }
+.p-1{ background: linear-gradient(180deg,#4cc9f0,#118ab2); }
+.p-2{ background: linear-gradient(180deg,#90e0ef,#00b4d8); width:52px; height:52px }
+.p-3{ background: linear-gradient(180deg,#cdb4db,#9b5de5); width:72px; height:72px }
+.p-4{ background: linear-gradient(180deg,#bde0fe,#8ecae6); width:46px; height:46px }
+
+/* Tooltip */
+.tooltip{
+  position:absolute;
+  pointer-events:none;
+  background:linear-gradient(180deg, rgba(255,255,255,0.06), rgba(255,255,255,0.03));
+  border:1px solid rgba(255,255,255,0.08);
+  padding:8px 12px;
+  border-radius:8px;
+  transform: translate(-50%, -120%);
+  white-space:nowrap;
+  font-size:14px;
+  backdrop-filter: blur(6px);
+  opacity:0;
+  transition:opacity 140ms ease, transform 140ms ease;
+  z-index:30;
+}
+.tooltip.show{ opacity:1; transform: translate(-50%, -135%); }
+
+/* Controls */
+.controls{
+  position:absolute;
+  right:20px; top:20px;
+  display:flex; gap:10px;
+  z-index:40;
+}
+.chip{
+  background:var(--glass);
+  border-radius:999px;
+  padding:8px 12px;
+  font-size:14px;
+  cursor:pointer;
+  border:1px solid rgba(255,255,255,0.03);
+}
+
+/* Responsive tweaks */
+@media (max-width:700px){
+  .scene{ padding:16px }
+  .planet{ width:48px; height:48px }
+  .p-sun{ width:90px; height:90px }
+}
+
+  </style>
+</head>
+<body>
+  <div class="scene" id="scene">
+    <div class="controls">
+      <div class="chip" id="toggleOrbit">Orbital hərəkəti: On</div>
+      <div class="chip" id="shuffle">Rastgələ</div>
+    </div><div class="center" aria-hidden="true">
+  <!-- Sun in center -->
+  <div class="planet p-sun" data-name="Günəş" id="sun" title="Günəş"></div>
+
+  <!-- Orbits (visual) and planets positioned via JS -->
+  <div class="orbit" data-radius="160" style="width:320px;height:320px;z-index:2;left:calc(50% - 160px);top:calc(50% - 160px);animation-duration:40s"></div>
+  <div class="orbit" data-radius="240" style="width:480px;height:480px;z-index:1;left:calc(50% - 240px);top:calc(50% - 240px);animation-duration:64s"></div>
+  <div class="orbit" data-radius="320" style="width:640px;height:640px;z-index:0;left:calc(50% - 320px);top:calc(50% - 320px);animation-duration:96s"></div>
+
+  <!-- Planets (absolute positioned by JS) -->
+  <div class="planet p-1" data-name="Merkur" data-orbit="160" aria-label="Merkur" tabindex="0"></div>
+  <div class="planet p-2" data-name="Venera" data-orbit="160" aria-label="Venera" tabindex="0"></div>
+  <div class="planet p-3" data-name="Yer" data-orbit="240" aria-label="Yer" tabindex="0"></div>
+  <div class="planet p-4" data-name="Mars" data-orbit="320" aria-label="Mars" tabindex="0"></div>
+
+  <!-- Tooltip -->
+  <div class="tooltip" id="tooltip">Planet</div>
+</div>
+
+  </div>  <script>
+    // JS: orbit motion and tooltip on hover / focus / click
+    const planets = Array.from(document.querySelectorAll('.planet'));
+    const center = { x: window.innerWidth/2, y: window.innerHeight/2 };
+    const scene = document.getElementById('scene');
+    const tooltip = document.getElementById('tooltip');
+    const toggleOrbitBtn = document.getElementById('toggleOrbit');
+    const shuffleBtn = document.getElementById('shuffle');
+
+    let orbitOn = true;
+    let start = performance.now();
+
+    // place planets on their orbits with initial angles (randomized)
+    planets.forEach((p,i)=>{
+      // sun stays; other planets have data-orbit
+      const orbit = Number(p.dataset.orbit) || 0;
+      p._orbit = orbit;
+      p._angle = Math.random() * Math.PI * 2;
+      p.style.zIndex = 10 + (100 - orbit);
+    });
+
+    // animation loop
+    function tick(now){
+      const t = (now - start) / 1000; // seconds
+      planets.forEach((p, idx)=>{
+        if(p.id === 'sun') return; // center
+        const r = p._orbit;
+        // angular speed inversely proportional to orbit radius
+        const speed = 0.3 / (1 + r/200);
+        if(orbitOn) p._angle += speed * 0.016;
+        const cx = scene.clientWidth/2;
+        const cy = scene.clientHeight/2;
+        const x = cx + Math.cos(p._angle) * r - (p.clientWidth/2);
+        const y = cy + Math.sin(p._angle) * r - (p.clientHeight/2);
+        p.style.left = x + 'px';
+        p.style.top = y + 'px';
+
+        // subtle bobbing shadow to feel 3D
+        p.style.boxShadow = `0 ${6 + Math.sin(p._angle*2 + idx) * 6}px 18px rgba(2,6,23,0.6)`;
+      });
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+
+    // Tooltip handling
+    function showTooltipFor(elem, clientX, clientY){
+      const name = elem.dataset.name || 'Planet';
+      tooltip.textContent = name;
+      // position tooltip near element
+      const rect = elem.getBoundingClientRect();
+      tooltip.style.left = (rect.left + rect.width/2) + 'px';
+      tooltip.style.top = (rect.top) + 'px';
+      tooltip.classList.add('show');
+    }
+    function hideTooltip(){ tooltip.classList.remove('show'); }
+
+    planets.forEach(p=>{
+      p.addEventListener('mouseenter', (e)=>{ showTooltipFor(p,e.clientX,e.clientY); });
+      p.addEventListener('mouseleave', hideTooltip);
+      p.addEventListener('focus', (e)=>{ showTooltipFor(p); });
+      p.addEventListener('blur', hideTooltip);
+      p.addEventListener('click', ()=>{ // on click toggle a brief pulse + tooltip
+        showTooltipFor(p);
+        p.animate([
+          { transform: 'scale(1.08)' },
+          { transform: 'scale(1.18)' },
+          { transform: 'scale(1.06)' }
+        ], { duration: 420, easing: 'ease-out' });
+        setTimeout(hideTooltip, 1600);
+      });
+    });
+
+    // Toggle orbit motion
+    toggleOrbitBtn.addEventListener('click', ()=>{
+      orbitOn = !orbitOn;
+      toggleOrbitBtn.textContent = `Orbital hərəkəti: ${orbitOn ? 'On' : 'Off'}`;
+    });
+
+    // Shuffle positions (randomize angles)
+    shuffleBtn.addEventListener('click', ()=>{
+      planets.forEach(p=>{ if(!p.id) p._angle = Math.random()*Math.PI*2; });
+    });
+
+    // Recompute on resize
+    window.addEventListener('resize', ()=>{/* nothing heavy, positions computed in tick */});
+
+    // Accessibility: keyboard show names with Enter
+    planets.forEach(p=>{
+      p.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter' || e.key === ' '){
+          e.preventDefault();
+          showTooltipFor(p);
+          setTimeout(hideTooltip, 1400);
+        }
+      });
+    });
+
+  </script></body>
+</html>
